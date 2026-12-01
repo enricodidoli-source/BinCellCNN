@@ -209,9 +209,10 @@ def clinical_predict(new_unlabelled_samples, training_save_dir, test_save_dir, s
                 w_init_preds_per_sample_list, original_results_list = trials_test_BinCellCNN(models_list, new_unlabelled_samples, mem = None, seed_manager = seed_manager)
                 print('w_init_preds_per_sample_list', w_init_preds_per_sample_list)
 
-                pos_preds_per_sample = np.mean(w_init_preds_per_sample_list, axis =0)
+                #pos_preds_per_sample = np.mean(w_init_preds_per_sample_list, axis =0)
 
-                test_samples_preds.append(pos_preds_per_sample)
+                #test_samples_preds.append(pos_preds_per_sample)
+                test_samples_preds.append(w_init_preds_per_sample_list)
 
             save_element(test_save_dir, 'test_samples_preds', test_samples_preds)
 
@@ -276,8 +277,10 @@ def show_clinical_boxplots(plot_data,
     ID_labels = plot_data['samples_ID']
     
     # timepoints_labels = [timepoint["True_Label"] for i, timepoint in enumerate(boxplot_data)]
-    timepoints_trials_scores = [timepoint["CV_Fold_Preds"] for timepoint in boxplot_data]
+    timepoints_trials_scores = [timepoint["CV_Fold_Preds"] for timepoint in boxplot_data ]
+    print('timepoints_trials_scores', timepoints_trials_scores)
 
+    print('ssss')
     if ID_labels:
         x_axis_1_labels = ID_labels[:len(y_predicted)]
 
@@ -387,8 +390,9 @@ def prepare_boxplot_data(results_save_dir, test_samples_preds, best_thr = None, 
     thr_list = [best_thr]
     boxplot_data = []
     for fold_samples in per_samples_preds:
+        
         box_data = {'CV_Fold_Preds': fold_samples}
-
+        print('box', box_data)
         boxplot_data.append(box_data)
 
 
@@ -404,3 +408,40 @@ def prepare_boxplot_data(results_save_dir, test_samples_preds, best_thr = None, 
 
     return plot_data
 
+
+
+def prepare_boxplot_data(results_save_dir, test_samples_preds, best_thr=None, samples_ids=None):
+    arr = np.asarray(test_samples_preds, dtype=float)
+    # Forma attesa: (5, s, n_samples, 3)
+    n_samples = arr.shape[2]
+
+    if best_thr is None:
+        best_thr = 0.5
+    if samples_ids is None:
+        samples_ids = list(range(n_samples))
+
+    # Per ogni campione sample_idx: appiattisce (5, s, 3) -> lista di 5 * s * 3 valori
+    per_sample_all_preds = [
+        arr[:, :, sample_idx, :].reshape(-1).tolist()
+        for sample_idx in range(n_samples)
+    ]
+
+    per_samples_mean_preds = np.array([np.mean(vals) for vals in per_sample_all_preds])
+    y_predicted = (per_samples_mean_preds > best_thr).astype(int)
+
+    num_samples_cum = [n_samples]
+    thr_list = [best_thr]
+    boxplot_data = [{'CV_Fold_Preds': vals} for vals in per_sample_all_preds]
+
+    plot_data = {
+        'boxplot_data': boxplot_data,
+        'thr_list': thr_list,
+        'num_samples_cum': num_samples_cum,
+        'samples_ID': samples_ids,
+        'y_predicted': y_predicted,
+    }
+
+    with open(f'{results_save_dir}/plot_data.pkl', 'wb') as f:
+        pickle.dump(plot_data, f)
+
+    return plot_data

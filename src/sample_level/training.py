@@ -115,8 +115,11 @@ def run_trials(BinCellCnn,  config, train_datasets = None, train_y = None,
 
         models_lists.append(model)
 
-        predictions, result = test_BinCellCNN(model, test_datasets_no_labels = val_datasets, seed = testing_seed, mem = mem, validation = True)
-        predictions_list.append(list(predictions.values())) # retrieve only the samples predictions per w_initialization
+        predictions_dict, result = test_BinCellCNN(model, test_datasets_no_labels = val_datasets, seed = testing_seed, mem = mem, validation = True)
+        best_3_preds_per_sample = list(predictions_dict.values())
+        mean_pred_per_sample = np.mean(best_3_preds_per_sample, axis = 1)
+        
+        predictions_list.append(mean_pred_per_sample) # retrieve only the samples predictions per w_initialization
         results_list.append(result)
 
         clear_RAM(['model'])

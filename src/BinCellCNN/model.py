@@ -276,7 +276,7 @@ class BinCellCNN(object):
             y_pred[i_enum] = model.predict(data_test)
         print('y_pred', y_pred)
         print('np.mean(y_pred, axis=0)', np.mean(y_pred, axis=0))
-        return np.mean(y_pred, axis=0) # computes the mean of the prediction results
+        return y_pred # computes the mean of the prediction results
 
 
 

@@ -110,7 +110,7 @@ def run_lopocv_fold(BinCellCnn, config, experiment_path, LOPOCV_fold_idx, train_
     print('test_samples_preds', test_samples_preds)
     print('original_test_y', original_test_y)
 
-    print((np.mean(test_samples_preds, axis = 0) > best_thr).astype(int))
+    #print((np.mean(test_samples_preds, axis = 0) > best_thr).astype(int))
 
     fold_end = time.time()
     print(f'\n Time elapsed since {LOPOCV_fold_idx+1}-th iteration started: {fold_end - full_process_time_start}\n')

@@ -40,7 +40,7 @@ def test_BinCellCNN(model, test_datasets_no_labels = None, seed = None, validati
         print('test_pred', test_pred )
         print('test_pred[0]', test_pred[0])
 
-        test_pred_list[f'sample_{ds_idx}'] = test_pred[0][1]  # retrieve only the positive class prediction
+        test_pred_list[f'sample_{ds_idx}'] = [pred[0][1] for pred in test_pred]  # retrieve only the positive class prediction
     return test_pred_list, model.results
 
 
@@ -71,6 +71,7 @@ def trials_test_BinCellCNN(models_lists, test_datasets_no_labels, seed_manager =
         predictions, result = test_BinCellCNN(models_lists[i], test_datasets_no_labels, seed = seed_list[i], validation = False, mem = mem)
 
         predictions_list.append(list(predictions.values()))
+        #predictions_list.append(list(predictions))
         results_list.append(result)
 
         print(f'Trial {i+1} Done!\n')
@@ -113,11 +114,21 @@ def predict(test_config, test_pat, multiple_donations, training_save_dir, test_s
                     (original_test_y, ) = mem.load_variables(['test_y'])
                 
                 print('w_init_preds_per_sample_list', w_init_preds_per_sample_list)
-                pos_preds_per_sample = np.mean(w_init_preds_per_sample_list, axis =0)
+                #pos_preds_per_sample = np.mean(w_init_preds_per_sample_list, axis =0)
 
-                test_samples_preds.append(pos_preds_per_sample)
-
-            save_element(test_save_dir, 'test_samples_preds', test_samples_preds)
+                #test_samples_preds.append(pos_preds_per_sample)
+                test_samples_preds.append(w_init_preds_per_sample_list)
+                
+            arr = np.asarray(test_samples_preds, dtype=float)
+            # Forma attesa: (n_folds, n_w_init, n_samples, n_preds_per_model)
+            n_samples = arr.shape[2]
+            
+            flat_preds_per_sample = [
+                arr[:, :, sample_idx, :].reshape(-1).tolist()
+                for sample_idx in range(n_samples)
+            ]
+            #save_element(test_save_dir, 'test_samples_preds', test_samples_preds)
+            save_element(test_save_dir, 'test_samples_preds', flat_preds_per_sample)
             save_element(test_save_dir, 'test_y', original_test_y)
 
 

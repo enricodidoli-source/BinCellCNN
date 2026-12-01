@@ -107,6 +107,7 @@ def build_results_df(results_dir, n_folds):
             continue
         print(f'Fold {i} found')
         for box in fold_data:
+            print('box', box)
             rows.append({**box, 'fold': i})
     return pd.DataFrame(rows)
 
