@@ -23,11 +23,16 @@ Data/new_samples/
 experiments/experiment_clinical_try_1/
 experiments/experiment_End_to_End_pipeline_CellCNN_default/
 experiments/experiment_End_to_End_pipeline_try_1/
+experiments/experiment_Master_Thesis/
+experiments/experiment_clinical_try_2/
 
 # Ignore work in progress notebooks
 notebooks/refactoring_single_cell_detection.ipynb
+notebooks/empirical_prediction_intervals.ipynb
 notebooks/results_elaboration_and_plotting/
 notebooks/training_classification/
+notebooks/Bayesian_BinCellCNN.ipynb
+Clinical_classification_pipeline.ipynb
 
 notebooks/research/End-to-End_LOPOCV_pipeline_CellCNN_Default.ipynb
 
