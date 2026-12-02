@@ -21,6 +21,8 @@ from src.sample_level.training import fit
 from src.sample_level.testing import predict, trials_test_BinCellCNN
 from src.sample_level.configs import (
     build_tuning_config, build_training_config, get_param_list_dict, build_default_config)
+from src.sample_level.empirical_intervals import get_entropies
+
 from src.shared.utils import save_element, load_element
 
 from seed_manager import SeedManager
@@ -206,7 +208,10 @@ def clinical_predict(new_unlabelled_samples, training_save_dir, test_save_dir, s
             test_samples_preds = []
 
             for models_list in CV_models:
-                w_init_preds_per_sample_list, original_results_list = trials_test_BinCellCNN(models_list, new_unlabelled_samples, mem = None, seed_manager = seed_manager)
+                w_init_preds_per_sample_list, original_results_list = trials_test_BinCellCNN(models_list,
+                                                                                             new_unlabelled_samples, 
+                                                                                             mem = None, 
+                                                                                             seed_manager = seed_manager)
                 print('w_init_preds_per_sample_list', w_init_preds_per_sample_list)
 
                 #pos_preds_per_sample = np.mean(w_init_preds_per_sample_list, axis =0)
@@ -220,15 +225,16 @@ def clinical_predict(new_unlabelled_samples, training_save_dir, test_save_dir, s
             return test_samples_preds
 
 
-def classify_new_samples(experiment_path, new_unlabelled_samples, samples_info_df, seed_manager = None):
+def classify_new_samples(experiment_path, new_unlabelled_samples, samples_info_df, ci_level=90, seed_manager = None):
     
     training_save_dir = f'{experiment_path}/training/'
     classification_save_dir = f'{experiment_path}/classification_results/'
 
     
-    CV_models = load_element(training_save_dir, 'CV_models')
+    #CV_models = load_element(training_save_dir, 'CV_models')
     best_thr = load_element(training_save_dir, 'best_thr')
 
+    
     # === Testing === #
 
     test_samples_preds = clinical_predict(new_unlabelled_samples = new_unlabelled_samples,
@@ -240,15 +246,26 @@ def classify_new_samples(experiment_path, new_unlabelled_samples, samples_info_d
 
     seed_manager.save_state(experiment_path)
     samples_ids = get_sample_ids(samples_info_df)
+
     
     plot_data = prepare_boxplot_data(classification_save_dir, test_samples_preds,  best_thr = best_thr, samples_ids = samples_ids)
     print('plot_data', plot_data)
     show_clinical_boxplots(plot_data = plot_data,
-                          save_dir = classification_save_dir, file_name = 'Positivity_Score_boxplots.pdf',
+                          save_dir = classification_save_dir, 
+                          file_name = 'Positivity_Score_boxplots.pdf',
                           title = None,
                           fold_or_seed = 'Fold')
+
     
-    return test_samples_preds, best_thr
+    entropy_df = build_clinical_entropy_df(plot_data) 
+    show_clinical_prediction_intervals(entropy_df = entropy_df, 
+                                       ci_level=ci_level, 
+                                       save_dir = classification_save_dir, 
+                                       file_name = 'Empirical_Prediction_Intervals.pdf', 
+                                       title = None, 
+                                       fold_or_seed = 'Fold')
+    
+    return plot_data, test_samples_preds, best_thr, samples_ids
 
 
 
@@ -371,45 +388,6 @@ def show_clinical_boxplots(plot_data,
     plt.close()
 
 
-def prepare_boxplot_data(results_save_dir, test_samples_preds, best_thr = None, samples_ids = None):
-
-    per_samples_preds = np.array(test_samples_preds).T.tolist()
-
-    if best_thr is None:
-        best_thr = 0.5
-    if samples_ids is None:
-        samples_ids = list(range(len(per_samples_preds)))
-
-    print(per_samples_preds)
-    per_samples_mean_preds = np.mean(per_samples_preds, axis = 1)
-    print(per_samples_mean_preds)
-    y_predicted = (per_samples_mean_preds > best_thr).astype(int)
-    print(y_predicted)
-
-    num_samples_cum = [len(per_samples_preds)]
-    thr_list = [best_thr]
-    boxplot_data = []
-    for fold_samples in per_samples_preds:
-        
-        box_data = {'CV_Fold_Preds': fold_samples}
-        print('box', box_data)
-        boxplot_data.append(box_data)
-
-
-
-    plot_data = {'boxplot_data': boxplot_data, 
-                  'thr_list': thr_list, 
-                  'num_samples_cum': num_samples_cum,
-                  'samples_ID': samples_ids,
-                  'y_predicted': y_predicted}
-
-    with open(f'{results_save_dir}/plot_data.pkl', 'wb') as f:
-        pickle.dump(plot_data, f)
-
-    return plot_data
-
-
-
 def prepare_boxplot_data(results_save_dir, test_samples_preds, best_thr=None, samples_ids=None):
     arr = np.asarray(test_samples_preds, dtype=float)
     # Forma attesa: (5, s, n_samples, 3)
@@ -427,6 +405,7 @@ def prepare_boxplot_data(results_save_dir, test_samples_preds, best_thr=None, sa
     ]
 
     per_samples_mean_preds = np.array([np.mean(vals) for vals in per_sample_all_preds])
+    print('per_samples_mean_preds', per_samples_mean_preds)
     y_predicted = (per_samples_mean_preds > best_thr).astype(int)
 
     num_samples_cum = [n_samples]
@@ -445,3 +424,120 @@ def prepare_boxplot_data(results_save_dir, test_samples_preds, best_thr=None, sa
         pickle.dump(plot_data, f)
 
     return plot_data
+
+
+
+def build_clinical_entropy_df(plot_data):
+    
+    prediction_matrix = [sample_preds['CV_Fold_Preds'] for sample_preds in plot_data['boxplot_data']]
+
+    entropy_dict = get_entropies(prediction_matrix)
+
+    samples_id_list  = plot_data['samples_ID']
+    entropy_dict['Sample_ID'] = samples_id_list
+
+    pat_ids = [sample_id.split('_')[1] for sample_id in samples_id_list]
+    entropy_dict['Pat_ID'] = pat_ids
+
+    thr_list = plot_data['thr_list']
+    entropy_dict['Thr'] = thr_list*len(samples_id_list)
+
+    entropy_df = pd.DataFrame(entropy_dict)
+    entropy_df['Pred_Label'] = plot_data['y_predicted'] 
+
+    in_interval = (entropy_df['Cred_Int_Low'] <= entropy_df['Thr']) & (
+    entropy_df['Thr'] <= entropy_df['Cred_Int_High']
+    )
+    
+    entropy_df['Certain'] = 1 - (in_interval).astype(int)
+
+    return entropy_df
+
+def show_clinical_prediction_intervals(entropy_df, ci_level=90, save_dir=None,
+                                     file_name=None, title=None, fold_or_seed='Fold'):
+    sns.set_style("ticks")
+    df = entropy_df.reset_index(drop=True).copy()
+
+    timepoints_trials_scores = df['Pred_Matrix'].tolist()
+    sample_thr = df['Thr'].to_numpy()
+    means = df['Mean_Pred'].to_numpy()
+    lows = df['Cred_Int_Low'].to_numpy()
+    highs = df['Cred_Int_High'].to_numpy()
+    x_axis_1_labels = df['Sample_ID'].tolist()
+
+    grouped_df = df.groupby('Pat_ID', sort=False)
+    thresholds_list = grouped_df['Thr'].first().tolist()
+    num_samples_cum = grouped_df.size().cumsum().tolist()
+
+
+    
+    is_uncertain = 1 - df['Certain'].to_numpy() 
+    n_box = len(x_axis_1_labels)
+    x_positions = np.arange(1, n_box + 1)
+    fig, ax = plt.subplots(figsize=(max(0.5 * n_box, 4), 4))
+
+    certain_label_added = False
+    uncertain_label_added = False
+
+    for s in range(n_box):
+        x_pos = x_positions[s]
+        if is_uncertain[s]:
+            color_ci = '#DD8452'  # orange
+            lbl = f'{ci_level}% CI (Abstain)' if not uncertain_label_added else None
+            uncertain_label_added = True
+            linewidth = 2
+            alpha=0.85
+        else:
+            color_ci = 'black' # blue
+            lbl = f'{ci_level}% CI (Certain)' if not certain_label_added else None
+            certain_label_added = True
+            linewidth = 1
+            alpha=0.5
+            
+        ax.vlines(x=x_pos, ymin=lows[s], ymax=highs[s], color=color_ci, linewidth=linewidth, alpha=alpha, label=lbl, zorder=2)
+        ax.hlines(y=[lows[s], highs[s]], xmin=x_pos - 0.18, xmax=x_pos + 0.18, color=color_ci, linewidth=linewidth, alpha=alpha, zorder=2)
+
+    for s, sample in enumerate(timepoints_trials_scores):
+        for p, point in enumerate(sample):
+            label = f'i-th {fold_or_seed} Prediction' if s == 0 and p == 0 else None
+            ax.scatter(s + 1, point, color='grey', alpha=0.6, label=label, s=10, zorder=3)
+
+    # mean predictions in dashed red lines
+    for s in range(n_box):
+        mean_lbl = 'CV Mean Prediction' if s == 0 else None
+        ax.hlines(y=means[s], xmin=x_positions[s] - 0.22, xmax=x_positions[s] + 0.22,
+                  color='red', linestyles='--', linewidth=2, alpha=0.9, label=mean_lbl, zorder=4)
+
+    ax.set_xlim(0.5, n_box + 0.5)
+    ax.set_xticks(x_positions)
+    ax.set_xticklabels(x_axis_1_labels, rotation=45, ha='right', fontsize=7)
+    ax.set_ylabel("Positivity Score")
+
+    # thr in red (alpha 0.5) and dotted vertical lines to separate patients (and lopo folds in this case)
+    for i, threshold in enumerate(thresholds_list):
+        x_min = 0.5 if i == 0 else num_samples_cum[i - 1] + 0.5
+        x_max = num_samples_cum[i] + 0.5
+        box_label = 'j-th LOPO Threshold' if i == 0 else None
+
+        ax.hlines(y=threshold, xmin=x_min, xmax=x_max, color='red',
+                  linestyles='solid', label=box_label, linewidth=1.5, alpha=0.3)
+        ax.vlines(x=x_max, ymin=-0.05, ymax=1.05, color='grey', linestyle='--', alpha=0.5)
+
+    ax.hlines(y=0.5, xmin=0.5, xmax=num_samples_cum[-1] + 0.5, color='black',
+              linestyles='dotted', label='Default Threshold = 0.5', linewidth=1.5, alpha=0.3)
+
+
+    ax.set_ylim(-0.05, 1.06)
+    if title is None:
+        title = "Empirical Prediction Intervals (5th–95th percentiles) & Selective Prediction across LOPOCV Iterations"
+
+    plt.title(title)
+    ax.legend(fontsize=7, loc='lower left')
+
+    if save_dir:
+        if file_name is None:
+            file_name = '5.2.all_empirical_intervals.pdf'
+        fig.savefig(f'{save_dir}/{file_name}', format='pdf', bbox_inches='tight')
+
+    plt.show()
+    plt.close()

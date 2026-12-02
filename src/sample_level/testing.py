@@ -46,7 +46,7 @@ def test_BinCellCNN(model, test_datasets_no_labels = None, seed = None, validati
 
 
 
-def trials_test_BinCellCNN(models_lists, test_datasets_no_labels, seed_manager = None, trials = 1, mem = None):
+def trials_test_BinCellCNN(models_lists, test_datasets_no_labels, seed_manager = None, mem = None):
 
     """
     ONLY FOR TESTING.
@@ -59,11 +59,11 @@ def trials_test_BinCellCNN(models_lists, test_datasets_no_labels, seed_manager =
 
     if seed_manager is None:
 
-        seed_list = random.choices(list(range(1, 100000)), k=trials)
+        seed_list = random.choices(list(range(1, 100000)), k=tot_trials)
         print(f'seed_manager is randomly set to {seed_list}.\n')
         print(f'To control randomization, please generate seed_list outside the function.')
     else:
-        seed_list = [seed_manager.get_seed(f'test_weight_init') for _ in range(trials)]
+        seed_list = [seed_manager.get_seed(f'test_weight_init') for _ in range(tot_trials)]
 
 
     for i in range(tot_trials):
