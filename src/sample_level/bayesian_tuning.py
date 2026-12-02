@@ -232,7 +232,8 @@ def BO_tuning(LOPOCV_fold_idx, train_kfolds, param_list_dict, BinCellCnn, multip
     pruned_combinations = {}      # save the pruned combination for further analysis
     tuning_results_folds = []
     benchmark_list = []
-
+    f1_across_folds_dict = {}
+    
     # Create the study outside the inner CV loop
     study = create_BO_study(LOPOCV_fold_idx, seed_manager)
 
@@ -256,6 +257,7 @@ def BO_tuning(LOPOCV_fold_idx, train_kfolds, param_list_dict, BinCellCnn, multip
         )
 
         val_predicted_for_roc[bo_idx] = val_predicted_for_roc_folds
+        f1_across_folds_dict[bo_idx] = f1_across_folds
         tested_par[bo_idx] = [ncells, nsubs, bs]
         tuning_results_folds.append(tuning_results)
 
@@ -292,6 +294,7 @@ def BO_tuning(LOPOCV_fold_idx, train_kfolds, param_list_dict, BinCellCnn, multip
         'tested_par.pkl': tested_par,
         'val_predicted_for_roc.pkl': val_predicted_for_roc,
         'pruned_combinations.pkl': pruned_combinations,
+        'f1_across_folds_dict.pkl': f1_across_folds_dict,
         'best_thr.pkl': best_thr
     }
 
